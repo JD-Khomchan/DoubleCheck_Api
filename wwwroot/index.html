@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DoubleCheck QC Monitor</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+      color: #333;
+    }
+    
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      overflow: hidden;
+    }
+    
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 24px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .header h1 {
+      font-size: 28px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    
+    .header h1::before {
+      content: "📊";
+      font-size: 32px;
+    }
+    
+    .status-badge {
+      background: rgba(255,255,255,0.2);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: #4ade80;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    .controls {
+      padding: 24px 32px;
+      background: #f8f9fa;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+      border-bottom: 1px solid #e9ecef;
+    }
+    
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .control-group label {
+      font-weight: 500;
+      font-size: 14px;
+      color: #495057;
+    }
+    
+    input[type=number],
+    input[type=text] {
+      padding: 10px 14px;
+      border: 2px solid #dee2e6;
+      border-radius: 8px;
+      font-size: 14px;
+      transition: all 0.3s;
+      width: 120px;
+    }
+    
+    input[type=text] {
+      width: 150px;
+    }
+    
+    input:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    
+    button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    
+    button:active {
+      transform: translateY(0);
+    }
+    
+    #refresh {
+      background: #667eea;
+      color: white;
+    }
+    
+    #refresh:hover {
+      background: #5568d3;
+    }
+    
+    #export {
+      background: #10b981;
+      color: white;
+    }
+    
+    #export:hover {
+      background: #059669;
+    }
+    
+    #autoRefresh {
+      background: #f59e0b;
+      color: white;
+    }
+    
+    #autoRefresh:hover {
+      background: #d97706;
+    }
+    
+    #autoRefresh.active {
+      background: #ef4444;
+    }
+    
+    .info-section {
+      padding: 20px 32px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      background: #f8f9fa;
+      border-bottom: 1px solid #e9ecef;
+    }
+    
+    .info-card {
+      background: white;
+      padding: 16px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+    
+    .info-card-title {
+      font-size: 12px;
+      color: #6c757d;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    
+    .info-card-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: #667eea;
+    }
+    
+    .timeline-card {
+      background: white;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+      border-left: 4px solid #667eea;
+    }
+    
+    .timeline-hour {
+      font-size: 20px;
+      font-weight: 700;
+      color: #667eea;
+      margin-bottom: 8px;
+    }
+    
+    .timeline-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: 8px;
+    }
+    
+    .timeline-stat {
+      font-size: 13px;
+    }
+    
+    .timeline-stat-label {
+      color: #6c757d;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    
+    .timeline-stat-value {
+      font-weight: 600;
+      color: #333;
+      font-size: 14px;
+    }
+    
+    .no-data-hour {
+      background: #fee;
+      border-left-color: #ef4444;
+    }
+    
+    .timeline-container {
+      padding: 24px 32px;
+      max-height: calc(100vh - 400px);
+      overflow-y: auto;
+    }
+    
+    .table-container {
+      padding: 24px 32px;
+      overflow-x: auto;
+      max-height: calc(100vh - 400px);
+    }
+    
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+    }
+    
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    
+    th {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 14px 12px;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+    }
+    
+    td {
+      padding: 12px;
+      border-bottom: 1px solid #e9ecef;
+      font-size: 13px;
+    }
+    
+    tbody tr {
+      transition: all 0.2s;
+    }
+    
+    tbody tr:hover {
+      background: #f8f9fa;
+      transform: scale(1.01);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    
+    tbody tr:nth-child(even) {
+      background: #fafbfc;
+    }
+    
+    tbody tr:nth-child(even):hover {
+      background: #f1f3f5;
+    }
+    
+    .line-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      background: #667eea;
+      color: white;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    
+    .time-badge {
+      color: #6c757d;
+      font-size: 12px;
+    }
+    
+    .recent-data {
+      color: #10b981;
+      font-weight: 600;
+    }
+    
+    .old-data {
+      color: #ef4444;
+    }
+    
+    .no-data {
+      text-align: center;
+      padding: 40px;
+      color: #6c757d;
+      font-size: 16px;
+    }
+    
+    .loading {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 3px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    
+    .footer {
+      padding: 16px 32px;
+      background: #f8f9fa;
+      text-align: center;
+      color: #6c757d;
+      font-size: 12px;
+      border-top: 1px solid #e9ecef;
+    }
+    
+    @media (max-width: 768px) {
+      .header {
+        flex-direction: column;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      
+      .controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      
+      .control-group {
+        width: 100%;
+        justify-content: space-between;
+      }
+      
+      input[type=number],
+      input[type=text] {
+        width: auto;
+        flex: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>DoubleCheck QC Monitor</h1>
+      <div class="status-badge">
+        <div class="status-dot"></div>
+        <span id="status">Ready</span>
+      </div>
+    </div>
+    
+    <div class="controls">
+      <div class="control-group">
+        <label>📊 มุมมอง</label>
+        <select id="viewMode" style="padding: 10px 14px; border: 2px solid #dee2e6; border-radius: 8px; font-size: 14px;">
+          <option value="recent">ข้อมูลล่าสุด</option>
+          <option value="timeline">Timeline รายชั่วโมง</option>
+        </select>
+      </div>
+      
+      <div class="control-group">
+        <label>📋 แสดง</label>
+        <input id="top" type="number" value="100" min="1" max="1000" />
+        <span style="font-size: 12px; color: #6c757d;">รายการ</span>
+      </div>
+      
+      <div class="control-group" id="hoursGroup" style="display:none;">
+        <label>⏰ ย้อนหลัง</label>
+        <input id="hours" type="number" value="24" min="1" max="72" />
+        <span style="font-size: 12px; color: #6c757d;">ชั่วโมง</span>
+      </div>
+      
+      <div class="control-group">
+        <label>🔍 กรอง LINE</label>
+        <input id="filterLine" type="text" placeholder="เช่น A11" />
+      </div>
+      
+      <button id="refresh">
+        <span>🔄</span>
+        <span>รีเฟรช</span>
+      </button>
+      
+      <button id="autoRefresh">
+        <span>⏱️</span>
+        <span id="autoText">เปิดรีเฟรชอัตโนมัติ</span>
+      </button>
+      
+      <button id="export">
+        <span>💾</span>
+        <span>Export CSV</span>
+      </button>
+    </div>
+    
+    <div class="info-section">
+      <div class="info-card">
+        <div class="info-card-title">ข้อมูลทั้งหมด</div>
+        <div class="info-card-value" id="totalRows">0</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">อัปเดตล่าสุด</div>
+        <div class="info-card-value" id="lastUpdate" style="font-size: 16px;">-</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">Lines ที่ทำงาน</div>
+        <div class="info-card-value" id="activeLines">0</div>
+      </div>
+      <div class="info-card">
+        <div class="info-card-title">รีเฟรชถัดไป</div>
+        <div class="info-card-value" id="nextRefresh" style="font-size: 16px;">-</div>
+      </div>
+    </div>
+    
+    <div class="table-container" id="recentView">
+      <table id="tbl">
+        <thead>
+          <tr id="hdr"></tr>
+        </thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+    
+    <div class="timeline-container" id="timelineView" style="display:none;">
+      <div id="timelineContent"></div>
+    </div>
+    
+    <div class="footer">
+      API Endpoint: <code>/api/doublecheck</code> | Auto-refresh every 60 seconds when enabled
+    </div>
+  </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
