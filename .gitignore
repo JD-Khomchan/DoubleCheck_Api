@@ -5,3 +5,4 @@ publish/
 *.dll
 *.pdb
 *.log
+.DS_Store
