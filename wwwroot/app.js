@@ -19,12 +19,60 @@ const recentView = document.getElementById('recentView');
 const timelineView = document.getElementById('timelineView');
 const timelineContent = document.getElementById('timelineContent');
 const hoursGroup = document.getElementById('hoursGroup');
+const hourDetails = document.getElementById('hourDetails');
+const hourDetailsTitle = document.getElementById('hourDetailsTitle');
+const closeHourDetails = document.getElementById('closeHourDetails');
+const hourHdr = document.getElementById('hourHdr');
+const hourBody = document.getElementById('hourBody');
+
+// Modal elements
+const hourModalBackdrop = document.getElementById('hourModalBackdrop');
+const hourModalTitle = document.getElementById('hourModalTitle');
+const hourModalClose = document.getElementById('hourModalClose');
+const hourModalHdr = document.getElementById('hourModalHdr');
+const hourModalBody = document.getElementById('hourModalBody');
 
 let autoRefreshInterval = null;
 let countdownInterval = null;
 let nextRefreshTime = null;
 let currentMode = 'recent';
 let isFetching = false;
+let timelineRowsMap = new Map(); // key -> array of rows for that hour
+
+// Delegate clicks on timeline cards to support clicks on child elements
+timelineContent.addEventListener('click', (e)=>{
+    const card = e.target.closest && e.target.closest('.timeline-card');
+    if (!card) return;
+    const key = card.dataset.key;
+    if (!key) return;
+
+    console.debug('[timeline] card clicked, key=', key);
+
+    // reconstruct frameDate from key: "YYYY-M-D-H"
+    const parts = key.split('-').map(p=>Number(p));
+    if (parts.length !== 4) return;
+    const [y, m, d, h] = parts;
+    const frameDate = new Date(y, m-1, d, h, 0, 0, 0);
+
+    const rows = timelineRowsMap.get(key) || [];
+    const statsItem = { RecordCount: rows.length };
+    // visual flash to show click was received
+    card.style.boxShadow = '0 6px 18px rgba(0,0,0,0.12), 0 0 0 4px rgba(250, 180, 50, 0.12)';
+    setTimeout(()=>{ card.style.boxShadow = ''; }, 1200);
+
+    showHourDetails(key, frameDate, statsItem);
+
+    // fallback: if neither modal nor inline panel became visible, notify the user
+    setTimeout(()=>{
+        try{
+            const modalOpen = hourModalBackdrop && hourModalBackdrop.style.display === 'flex';
+            const inlineOpen = hourDetails && hourDetails.style.display === 'block';
+            if (!modalOpen && !inlineOpen){
+                alert(`คลิก: ${key} — แต่รายละเอียดยังไม่ปรากฏ (ลองเปิด DevTools Console เพื่อดู error)`);
+            }
+        }catch(e){ /* ignore */ }
+    }, 300);
+});
 
 const VISIBLE_KEYS = [
     'LINE','MODEL','TYPE','FEEDER_NO',
@@ -70,12 +118,37 @@ function getTimeDiff(dateStr){
     return Math.floor((now - date)/60000);
 }
 
+// Prefer several possible load time fields from API rows
+function getLoadDateFromRow(r){
+    if (!r) return null;
+    return r.LOAD_DT || r.load_dt || r.load_time || r.loadTime || r.Load_dt || r.LoadTime || null;
+}
+
 function buildHeaders(){
     hdr.innerHTML = '';
     VISIBLE_KEYS.forEach(k=>{
         const th = document.createElement('th');
         th.textContent = LABELS[k] || k;
         hdr.appendChild(th);
+    });
+}
+
+function buildHourHeaders(){
+    hourHdr.innerHTML = '';
+    VISIBLE_KEYS.forEach(k=>{
+        const th = document.createElement('th');
+        th.textContent = LABELS[k] || k;
+        hourHdr.appendChild(th);
+    });
+}
+
+function buildModalHourHeaders(){
+    if (!hourModalHdr) return;
+    hourModalHdr.innerHTML = '';
+    VISIBLE_KEYS.forEach(k=>{
+        const th = document.createElement('th');
+        th.textContent = LABELS[k] || k;
+        hourModalHdr.appendChild(th);
     });
 }
 
@@ -171,7 +244,7 @@ function renderTimeline(stats) {
 
         const hasData = s && s.RecordCount > 0;
 
-        const card = document.createElement('div');
+    const card = document.createElement('div');
         card.className = 'timeline-card';
 
         // Apply red/green theme
@@ -227,7 +300,95 @@ function renderTimeline(stats) {
             </div>
         `;
 
+        // attach click handler to show details for this hour
+        const key = `${frame.date.getFullYear()}-${frame.date.getMonth()+1}-${frame.date.getDate()}-${frame.date.getHours()}`;
+        card.dataset.key = key;
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', ()=> showHourDetails(key, frame.date, s));
+
         timelineContent.appendChild(card);
+    });
+}
+
+function showHourDetails(key, frameDate, statsItem){
+    // build title
+    console.debug('[timeline] showHourDetails key=', key, 'statsItem=', statsItem);
+    const dateStr = frameDate.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year:'numeric' });
+    const hourStr = `${String(frameDate.getHours()).padStart(2,'0')}:00`;
+    const count = statsItem && statsItem.RecordCount ? statsItem.RecordCount : (timelineRowsMap.get(key)||[]).length;
+    const title = `รายละเอียด ${dateStr} | ${hourStr} — ${count} รายการ`;
+
+    // Use modal if available
+    const rows = timelineRowsMap.get(key) || [];
+    // Build modal content (no record limit)
+    if (hourModalBackdrop){
+        hourModalTitle.textContent = title;
+        buildModalHourHeaders();
+        hourModalBody.innerHTML = '';
+
+        if (!rows.length) {
+            hourModalBody.innerHTML = '<tr><td colspan="8">ไม่มีข้อมูล</td></tr>';
+        } else {
+            rows.sort((a,b)=> new Date(b.LOAD_DT||0) - new Date(a.LOAD_DT||0));
+            rows.forEach(r=>{
+                const tr = document.createElement('tr');
+                VISIBLE_KEYS.forEach(k=>{
+                    const td = document.createElement('td');
+                    const value = r[k];
+                    if (k === 'LINE') td.innerHTML = `<span class="line-badge">${value||'-'}</span>`;
+                    else if (k === 'LOAD_DT' || k === 'validation_date') td.textContent = formatTime(r[k] || r.LOAD_DT || '-');
+                    else td.textContent = value || '-';
+                    tr.appendChild(td);
+                });
+                hourModalBody.appendChild(tr);
+            });
+        }
+
+        hourModalBackdrop.style.display = 'flex';
+        return;
+    }
+
+    // fallback: inline panel
+    hourDetailsTitle.textContent = title;
+    buildHourHeaders();
+    hourBody.innerHTML = '';
+    if (!rows.length){
+        hourBody.innerHTML = '<tr><td colspan="8">ไม่มีข้อมูล</td></tr>';
+    } else {
+        rows.sort((a,b)=> new Date(b.LOAD_DT||0) - new Date(a.LOAD_DT||0));
+        rows.forEach(r=>{
+            const tr = document.createElement('tr');
+            VISIBLE_KEYS.forEach(k=>{
+                const td = document.createElement('td');
+                const value = r[k];
+                if (k === 'LINE') td.innerHTML = `<span class="line-badge">${value||'-'}</span>`;
+                else if (k === 'LOAD_DT' || k === 'validation_date') td.textContent = formatTime(r[k] || r.LOAD_DT || '-');
+                else td.textContent = value || '-';
+                tr.appendChild(td);
+            });
+            hourBody.appendChild(tr);
+        });
+    }
+
+    hourDetails.style.display = 'block';
+    hourDetails.scrollIntoView({ behavior: 'smooth' });
+}
+
+closeHourDetails.addEventListener('click', ()=>{
+    hourDetails.style.display = 'none';
+});
+
+// Modal close handler
+if (hourModalClose && hourModalBackdrop){
+    hourModalClose.addEventListener('click', ()=>{
+        hourModalBackdrop.style.display = 'none';
+    });
+
+    // close when clicking backdrop outside modal
+    hourModalBackdrop.addEventListener('click', (e)=>{
+        if (e.target === hourModalBackdrop){
+            hourModalBackdrop.style.display = 'none';
+        }
     });
 }
 
@@ -281,7 +442,8 @@ const API_BASE =
 // ------------------------------------------------------
 
 async function fetchRecentData(){
-    const url = `${API_BASE}/api/doublecheck`;
+    const top = Number(topInput.value) || 100;
+    const url = `${API_BASE}/api/doublecheck?top=${top}`;
     status.innerHTML = '<span class="loading"></span> กำลังโหลด...';
 
     try{
@@ -295,8 +457,20 @@ async function fetchRecentData(){
             ? rows.filter(r => (r.LINE||'').includes(line))
             : rows;
 
-        render(filtered);
-        updateStats(filtered);
+        // Normalize load date field and sort by load time (latest first)
+        const norm = filtered.map(r => ({
+            ...r,
+            LOAD_DT: getLoadDateFromRow(r) || r.LOAD_DT
+        }));
+
+        norm.sort((a,b)=>{
+            const da = new Date(a.LOAD_DT || 0);
+            const db = new Date(b.LOAD_DT || 0);
+            return db - da; // latest first
+        });
+
+        render(norm);
+        updateStats(norm);
 
         status.textContent = 'พร้อมใช้งาน';
     }
@@ -311,8 +485,10 @@ async function fetchRecentData(){
 // ------------------------------------------------------
 
 async function fetchTimelineData(){
+    // New behavior: fetch full rows and aggregate by LOAD_DT hour.
     const hours = Number(hoursInput.value) || 24;
-    const url = `${API_BASE}/api/doublecheck/timeline?hours=${hours}`;
+    // Use server endpoint that returns rows in the requested recent hours window
+    const url = `${API_BASE}/api/doublecheck/recent?hours=${hours}`;
 
     status.innerHTML = '<span class="loading"></span> กำลังโหลด Timeline...';
 
@@ -320,19 +496,96 @@ async function fetchTimelineData(){
         const res = await fetch(url);
         if (!res.ok) throw new Error(res.statusText);
 
-        let stats = await res.json();
+        let rows = await res.json();
 
-        stats.sort((a,b)=>{
-            if (a.Date === b.Date) return b.Hour - a.Hour;
-            return new Date(b.Date) - new Date(a.Date);
+        // Optional line filter
+        const lineFilter = filterLine.value.trim().toUpperCase();
+        if (lineFilter){
+            rows = rows.filter(r => (r.LINE||'').includes(lineFilter));
+        }
+
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - hours * 3600 * 1000);
+
+        // Normalize load fields and group rows by year-month-day-hour using LOAD_DT
+        rows = rows.map(r => ({ ...r, LOAD_DT: getLoadDateFromRow(r) || r.LOAD_DT }));
+
+        // Group rows and also collect per-hour row lists for details
+        const map = new Map();
+        const perHourRows = new Map();
+        rows.forEach(r => {
+            const raw = r.LOAD_DT;
+            if (!raw) return;
+            const d = new Date(raw);
+            if (isNaN(d)) return;
+
+            // skip rows outside the requested window
+            if (d < windowStart || d > now) return;
+
+            const key = `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}-${d.getHours()}`;
+            let entry = map.get(key);
+            if (!entry){
+                entry = {
+                    Date: new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString(),
+                    Hour: d.getHours(),
+                    RecordCount: 0,
+                    UniqueLinesSet: new Set(),
+                    FirstRecord: d.toISOString(),
+                    LastRecord: d.toISOString()
+                };
+                map.set(key, entry);
+            }
+
+            entry.RecordCount++;
+            entry.UniqueLinesSet.add((r.LINE||'').toString());
+
+            if (new Date(entry.FirstRecord) > d) entry.FirstRecord = d.toISOString();
+            if (new Date(entry.LastRecord) < d) entry.LastRecord = d.toISOString();
+
+            // add row to per-hour list
+            const arr = perHourRows.get(key) || [];
+            arr.push({ ...r, LOAD_DT: raw });
+            perHourRows.set(key, arr);
         });
 
+    // Save the per-hour rows map for click details
+    timelineRowsMap = perHourRows;
+    console.debug('[timeline] collected per-hour rows, keys=', Array.from(timelineRowsMap.keys()).slice(0,10));
+
+    // Build stats array for the last `hours` frames (from now backwards)
+        const stats = [];
+        for (let i = 0; i < hours; i++){
+            const frame = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - i, 0,0,0);
+            const key = `${frame.getFullYear()}-${frame.getMonth()+1}-${frame.getDate()}-${frame.getHours()}`;
+            const found = map.get(key);
+            if (found){
+                stats.push({
+                    Date: found.Date,
+                    Hour: found.Hour,
+                    RecordCount: found.RecordCount,
+                    UniqueLines: found.UniqueLinesSet.size,
+                    FirstRecord: found.FirstRecord,
+                    LastRecord: found.LastRecord
+                });
+            } else {
+                stats.push({
+                    Date: frame.toISOString(),
+                    Hour: frame.getHours(),
+                    RecordCount: 0,
+                    UniqueLines: 0,
+                    FirstRecord: null,
+                    LastRecord: null
+                });
+            }
+        }
+
+        // Stats are in recent-to-older order (same as previous implementation)
         renderTimeline(stats);
 
         const total = stats.reduce((a,b)=>a+(b.RecordCount||0),0);
         totalRows.textContent = total;
         lastUpdate.textContent = new Date().toLocaleTimeString('th-TH');
-        activeLines.textContent = Math.max(...stats.map(s=>s.UniqueLines||0));
+        activeLines.textContent = stats.length ? Math.max(...stats.map(s=>s.UniqueLines||0)) : 0;
 
         status.textContent = 'พร้อมใช้งาน';
     }

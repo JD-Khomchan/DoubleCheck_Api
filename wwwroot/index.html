@@ -221,6 +221,38 @@
       border-radius: 10px;
     }
 
+    /* Make whole card and its children show clickable cursor */
+    .timeline-card, .timeline-card * {
+      cursor: pointer;
+    }
+
+    /* Modal for hour details */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+
+    .modal {
+      background: white;
+      border-radius: 10px;
+      max-width: 1100px;
+      width: 100%;
+      max-height: 90vh;
+      overflow: auto;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      padding: 18px;
+    }
+
+    .modal .modal-header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+    .modal .modal-title{ font-weight:700; font-size:16px }
+    .modal .modal-close{ background:#ef4444; color:white; border:none; padding:6px 10px; border-radius:8px }
+
     .no-data-hour {
       border-left-color: #ef4444;
       background: #fff5f5;
@@ -321,6 +353,36 @@
     <!-- Timeline -->
     <div id="timelineView" class="timeline-container" style="display:none;">
       <div id="timelineContent"></div>
+      <!-- Hour details shown when a timeline card is clicked -->
+        <div id="hourDetails" style="display:none; margin-top:18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div id="hourDetailsTitle" style="font-weight:700; font-size:16px;"></div>
+            <button id="closeHourDetails" style="background:#ef4444;">ปิด</button>
+          </div>
+
+          <div class="table-container">
+            <table>
+              <thead><tr id="hourHdr"></tr></thead>
+              <tbody id="hourBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Modal version (overlay) for hour details -->
+        <div id="hourModalBackdrop" class="modal-backdrop">
+          <div class="modal" role="dialog" aria-modal="true">
+            <div class="modal-header">
+              <div id="hourModalTitle" class="modal-title">รายละเอียด</div>
+              <button id="hourModalClose" class="modal-close">ปิด</button>
+            </div>
+            <div class="table-container">
+              <table>
+                <thead><tr id="hourModalHdr"></tr></thead>
+                <tbody id="hourModalBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
     </div>
 
     <div class="footer">
