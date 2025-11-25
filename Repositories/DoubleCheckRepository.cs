@@ -17,9 +17,12 @@ public class DoubleCheckRepository : IDoubleCheckRepository
     private readonly string _connectionString;
 
     public DoubleCheckRepository(IConfiguration configuration)
-    {
-        _connectionString = configuration.GetConnectionString("AuditCA");
-    }
+{
+    var cs = configuration.GetConnectionString("AuditCA");
+    if (string.IsNullOrWhiteSpace(cs))
+        throw new InvalidOperationException("Connection string 'AuditCA' is not configured.");
+    _connectionString = cs;
+}
 
     private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
 
