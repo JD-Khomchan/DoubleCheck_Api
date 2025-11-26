@@ -31,6 +31,9 @@ const hourModalTitle = document.getElementById('hourModalTitle');
 const hourModalClose = document.getElementById('hourModalClose');
 const hourModalHdr = document.getElementById('hourModalHdr');
 const hourModalBody = document.getElementById('hourModalBody');
+const hourModalSql = document.getElementById('hourModalSql');
+const hourModalCopy = document.getElementById('hourModalCopy');
+const hourModalSqlMode = document.getElementById('hourModalSqlMode');
 
 let autoRefreshInterval = null;
 let countdownInterval = null;
@@ -325,6 +328,32 @@ function showHourDetails(key, frameDate, statsItem){
         hourModalTitle.textContent = title;
         buildModalHourHeaders();
         hourModalBody.innerHTML = '';
+        // Populate SQL snippet for this hour so user can copy and run locally
+        try{
+            if (hourModalSql){
+                const pad = s => String(s).padStart(2,'0');
+                const y = frameDate.getFullYear();
+                const m = pad(frameDate.getMonth()+1);
+                const d = pad(frameDate.getDate());
+                const h = pad(frameDate.getHours());
+                const start = `${y}-${m}-${d} ${h}:00:00`;
+
+                const sqlDatetime = `-- Rows for ${y}-${m}-${d} ${h}:00  (LOAD_DT is datetime/datetime2)\nDECLARE @Start DATETIME = '${start}';\nDECLARE @End DATETIME = DATEADD(hour,1,@Start);\n\nSELECT *\nFROM dbo.tbl_smt_doublecheck_qc\nWHERE LOAD_DT >= @Start\n  AND LOAD_DT <  @End\nORDER BY LOAD_DT DESC;`;
+
+                const sqlString = `-- Rows for ${y}-${m}-${d} ${h}:00  (LOAD_DT is string)\nDECLARE @Start DATETIME = '${start}';\nDECLARE @End DATETIME = DATEADD(hour,1,@Start);\n\n-- Use ISDATE + CONVERT (compatible with older SQL Server).\n-- This uses CROSS APPLY to convert LOAD_DT once per row and then filter/order by the converted value.\nSELECT t.*\nFROM dbo.tbl_smt_doublecheck_qc AS t\nCROSS APPLY (SELECT CASE WHEN ISDATE(t.LOAD_DT)=1 THEN CONVERT(datetime, t.LOAD_DT) ELSE NULL END AS LOAD_DT_DT) AS d\nWHERE d.LOAD_DT_DT >= @Start\n  AND d.LOAD_DT_DT <  @End\nORDER BY d.LOAD_DT_DT DESC;`;
+
+                // default to datetime mode
+                hourModalSql.value = sqlDatetime;
+
+                // wire selector if present
+                if (hourModalSqlMode){
+                    hourModalSqlMode.value = 'datetime';
+                    hourModalSqlMode.onchange = ()=>{
+                        hourModalSql.value = hourModalSqlMode.value === 'string' ? sqlString : sqlDatetime;
+                    };
+                }
+            }
+        }catch(e){ console.debug('failed to build sql snippet', e); }
 
         if (!rows.length) {
             hourModalBody.innerHTML = '<tr><td colspan="8">ไม่มีข้อมูล</td></tr>';
@@ -345,6 +374,26 @@ function showHourDetails(key, frameDate, statsItem){
         }
 
         hourModalBackdrop.style.display = 'flex';
+        // wire up copy button
+        if (hourModalCopy){
+            hourModalCopy.onclick = async ()=>{
+                try{
+                    const text = hourModalSql ? hourModalSql.value : '';
+                    if (navigator.clipboard && navigator.clipboard.writeText){
+                        await navigator.clipboard.writeText(text);
+                    } else {
+                        // fallback
+                        hourModalSql.select();
+                        document.execCommand('copy');
+                    }
+                    hourModalCopy.textContent = 'คัดลอกแล้ว';
+                    setTimeout(()=> hourModalCopy.textContent = 'คัดลอก SQL', 1200);
+                }catch(e){
+                    console.debug('copy failed', e);
+                    alert('คัดลอกไม่สำเร็จ: ' + e?.message);
+                }
+            };
+        }
         return;
     }
 
@@ -352,6 +401,30 @@ function showHourDetails(key, frameDate, statsItem){
     hourDetailsTitle.textContent = title;
     buildHourHeaders();
     hourBody.innerHTML = '';
+        // also show SQL text in inline fallback (so the user can copy)
+    try{
+        const sqlContainerId = 'hourDetailsSql';
+        let sqlEl = document.getElementById(sqlContainerId);
+        if (!sqlEl){
+            sqlEl = document.createElement('textarea');
+            sqlEl.id = sqlContainerId;
+            sqlEl.readOnly = true;
+            sqlEl.style = 'width:100%; height:120px; margin-top:8px; padding:8px; font-family:Menlo,monospace; font-size:13px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc;';
+            hourDetails.appendChild(sqlEl);
+        }
+        const pad = s => String(s).padStart(2,'0');
+        const y = frameDate.getFullYear();
+        const m = pad(frameDate.getMonth()+1);
+        const d = pad(frameDate.getDate());
+        const h = pad(frameDate.getHours());
+        const start = `${y}-${m}-${d} ${h}:00:00`;
+        const sqlDatetime = `-- Rows for ${y}-${m}-${d} ${h}:00  (LOAD_DT is datetime/datetime2)\nDECLARE @Start DATETIME = '${start}';\nDECLARE @End DATETIME = DATEADD(hour,1,@Start);\n\nSELECT *\nFROM dbo.tbl_smt_doublecheck_qc\nWHERE LOAD_DT >= @Start\n  AND LOAD_DT <  @End\nORDER BY LOAD_DT DESC;`;
+
+        const sqlString = `-- Rows for ${y}-${m}-${d} ${h}:00  (LOAD_DT is string)\nDECLARE @Start DATETIME = '${start}';\nDECLARE @End DATETIME = DATEADD(hour,1,@Start);\n\n-- Use ISDATE + CONVERT (compatible with older SQL Server).\n-- This uses CROSS APPLY to convert LOAD_DT once per row and then filter/order by the converted value.\nSELECT t.*\nFROM dbo.tbl_smt_doublecheck_qc AS t\nCROSS APPLY (SELECT CASE WHEN ISDATE(t.LOAD_DT)=1 THEN CONVERT(datetime, t.LOAD_DT) ELSE NULL END AS LOAD_DT_DT) AS d\nWHERE d.LOAD_DT_DT >= @Start\n  AND d.LOAD_DT_DT <  @End\nORDER BY d.LOAD_DT_DT DESC;`;
+
+        // show datetime variant first, then the string variant as comment
+        sqlEl.value = sqlDatetime + "\n\n/* --- If LOAD_DT is stored as string, use this variant instead: */\n\n" + sqlString;
+    }catch(e){/* ignore */}
     if (!rows.length){
         hourBody.innerHTML = '<tr><td colspan="8">ไม่มีข้อมูล</td></tr>';
     } else {
